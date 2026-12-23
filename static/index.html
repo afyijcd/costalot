@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Costalot</title>
+  <meta name="description" content="Samen boodschappen doen op vakantie en de kosten eerlijk delen.">
+  <meta property="og:title" content="Costalot">
+  <meta property="og:description" content="Samen boodschappen doen op vakantie en de kosten eerlijk delen.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#1a66d6">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Costalot">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/style.css?v=1">
+</head>
+<body>
+  <div id="app">
+    <header id="hero" class="hero"></header>
+    <main id="sheet" class="sheet"><p class="hint center">Even laden…</p></main>
+  </div>
+  <div id="waves" class="waves" aria-hidden="true">
+    <svg viewBox="0 22 390 108" preserveAspectRatio="xMidYMax slice"><circle cx="318" cy="40" r="15" fill="#ffe9a8"/><path fill="#c7ddff" d="M0 52 C60 32 110 68 180 48 S300 26 390 46 V130 H0Z"/><path fill="#7fb0f3" d="M0 74 C70 58 130 90 200 72 S320 54 390 72 V130 H0Z"/><path fill="#1a66d6" d="M0 98 C80 84 150 110 230 94 S340 82 390 94 V130 H0Z"/></svg>
+  </div>
+  <nav id="tabs" class="tabbar" aria-label="Onderdelen" hidden></nav>
+
+  <input id="photo-camera" type="file" accept="image/*" capture="environment" hidden>
+  <input id="photo-library" type="file" accept="image/*" hidden>
+
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+
+  <div id="scanner" class="scanner" hidden>
+    <video id="scanner-video" playsinline muted></video>
+    <div class="scanner-frame"></div>
+    <p id="scanner-status" class="scanner-status" role="status"></p>
+    <div class="scanner-actions">
+      <button type="button" class="btn" id="scanner-manual">Nummer typen</button>
+      <button type="button" class="btn primary" id="scanner-close">Klaar</button>
+    </div>
+  </div>
+
+  <div id="photo" class="photo-view" hidden>
+    <img id="photo-img" alt="Foto van het bonnetje">
+    <button type="button" class="btn primary" id="photo-close">Sluiten</button>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="/vendor/zxing.min.js" defer></script>
+  <script src="/app.js?v=1" defer></script>
+</body>
+</html>

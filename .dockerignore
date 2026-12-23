@@ -1,0 +1,9 @@
+.env
+data/
+tailscale/
+__pycache__/
+.pytest_cache/
+.venv/
+.git
+tests
+deploy

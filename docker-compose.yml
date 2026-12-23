@@ -1,0 +1,26 @@
+name: costalot
+services:
+  # Eigen Tailscale-apparaat, zodat de app een eigen adres heeft: https://costalot.<jouw-tailnet>.ts.net
+  # Met Funnel is dat adres voor iedereen met een link te openen, zonder Tailscale.
+  tailscale:
+    image: tailscale/tailscale:stable
+    container_name: costalot-tailscale
+    hostname: costalot
+    restart: unless-stopped
+    command: tailscaled --tun=userspace-networking --statedir=/var/lib/tailscale --socket=/var/run/tailscale/tailscaled.sock
+    volumes:
+      - ./tailscale:/var/lib/tailscale
+    ports:
+      - "127.0.0.1:${LOCAL_PORT:-8001}:8000"  # alleen op de server zelf, voor controle
+  app:
+    build: .
+    container_name: costalot
+    restart: unless-stopped
+    env_file: .env
+    network_mode: service:tailscale
+    depends_on:
+      tailscale:
+        condition: service_started
+        restart: true
+    volumes:
+      - ./data:/data
