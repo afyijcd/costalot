@@ -40,7 +40,7 @@ if ! ts status >/dev/null 2>&1; then
 fi
 echo "== Funnel aanzetten. Vraagt Tailscale om toestemming, open dan de link die verschijnt."
 ts funnel --bg 8000
-host="$(ts status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')"
+host="$(ts status --json | docker compose exec -T app python -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')"
 
 if [ -n "$BACKUP_TO" ]; then
   if [ -d "$(dirname "$BACKUP_TO")" ]; then
