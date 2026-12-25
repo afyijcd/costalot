@@ -50,12 +50,29 @@
     zomer: ["Zomer", "Zon, zee en strand", "#b84309", `<circle cx="250" cy="56" r="22" fill="#ffc53d"/><circle cx="250" cy="56" r="29" fill="#ffc53d" opacity=".25"/><path fill="#2aa5b5" d="M0 58C30 54 60 61 95 57S160 54 195 58 260 61 300 57 360 54 390 58V130H0z"/><path fill="#7fd0d6" d="M222 62h56v2h-56zM232 67h36v2h-36z"/><path fill="#e8543f" d="M118 40v15h-13zM121 36v19h14z"/><path fill="#fff" d="M103 57h34l-5 6h-24z"/><path fill="#f3d29b" d="M0 66C70 62 130 84 210 78S330 64 390 66V130H0z"/><path fill="#7a5230" d="M334 72C336 56 341 46 349 38l3 2C345 49 341 58 340 72z"/><g fill="#2f8f4e"><path d="M350 39C340 28 328 30 322 39 332 35 341 36 350 39z"/><path d="M350 39C346 27 334 22 326 25 337 28 344 32 350 39z"/><path d="M350 39C352 27 364 23 373 27 362 29 355 32 350 39z"/><path d="M350 39C361 30 373 33 378 43 368 37 359 37 350 39z"/><path d="M350 39C358 42 363 49 362 57 358 49 354 44 350 39z"/></g><path fill="#7a5230" d="M57 40l2-.6 7 36-2 .4z"/><path fill="#e8543f" d="M30 52C32 38 44 30 57 33 70 31 82 40 86 41 80 33 70 27 57 28 40 28 29 40 30 52z"/><path fill="#e8543f" d="M28 54C28 36 42 27 56 28S82 36 87 44C78 42 68 43 58 46S38 50 28 54z"/><path fill="#fff1d6" d="M46 49.5C46 40 50 32 56 28 62 31 68 37 69 43.3 65 44 61 45 58 46 54 47 50 48.5 46 49.5z"/><path fill="#b84309" d="M0 104C80 92 150 114 230 102S340 92 390 102V130H0z"/>`],
   };
   const scene = (t) => `<svg viewBox="0 22 390 108" preserveAspectRatio="xMidYMin slice" aria-hidden="true">${THEMES[t][3]}</svg>`;
+  // Dwarrelende vlokjes bij het thema Sneeuw. Ieder zet ze zelf aan of uit, dat blijft op dit apparaat.
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const snowOn = () => { const x = localStorage.getItem("snow"); return x ? x === "aan" : !calm; };
+  function snow() {
+    const box = $("#flakes"), root = document.documentElement, on = snowOn();
+    root.classList.toggle("snow-off", !on);
+    box.hidden = !on || root.dataset.theme !== "sneeuw";
+    if (box.hidden || box.firstChild) return;
+    const r = (a, b) => a + Math.random() * (b - a);
+    let out = "";
+    for (let i = 0; i < 24; i++) {
+      const size = r(4, 8).toFixed(1), fall = r(11, 22);
+      out += `<i style="left:${((i + Math.random()) / 24 * 100).toFixed(1)}%;animation-duration:${fall.toFixed(1)}s;animation-delay:-${r(0, fall).toFixed(1)}s"><b style="width:${size}px;height:${size}px;opacity:${r(.55, .95).toFixed(2)};animation-duration:${r(2.5, 5).toFixed(1)}s;animation-delay:-${r(0, 5).toFixed(1)}s"></b></i>`;
+    }
+    box.innerHTML = out;
+  }
   function applyTheme() {
     const t = H && THEMES[H.theme] ? H.theme : "standaard", root = document.documentElement;
     if (root.dataset.theme === t) return;
     root.dataset.theme = t;
     $("#waves").innerHTML = scene(t);
     document.querySelector('meta[name="theme-color"]').content = THEMES[t][2];
+    snow();
   }
 
   const store = {
@@ -299,7 +316,7 @@
     hero("Instellingen", H ? H.name : "");
     const inn = H ? H.members.filter((m) => m.joined).length : 0;
     setSheet((S.me.is_admin ? `<h2>Beheer</h2>${H ? rowBtn("people", "De groep", `${inn} van de ${H.members.length} zitten erin`, "group") + rowBtn("theme", "Thema", `${(THEMES[H.theme] || THEMES.standaard)[0]}, voor ${H.name}`, "theme") : ""}${rowBtn("list", "Mijn vakanties", `${S.holidays.length} van de ${S.max_holidays} in gebruik`, "holidays")}` : S.holidays.length > 1 ? rowBtn("list", "Mijn vakanties", `Je doet mee met ${S.holidays.length} vakanties`, "holidays") : "")
-      + `<h2>Jij</h2><form data-form="me"><label class="field">Jouw naam, zo zien anderen je<input id="me-name" type="text" maxlength="40" autocomplete="off" value="${esc(S.me.name)}"></label>${S.me.is_admin ? `<label class="field">Jouw 06-nummer, zodat anderen jou kunnen appen<input id="me-phone" type="tel" maxlength="20" autocomplete="off" placeholder="Mag leeg blijven" value="${esc(S.me.phone)}"></label>` : ""}<button type="submit" class="btn wide" id="me-save" hidden>Opslaan</button></form><h2>Hulp</h2>${rowBtn("help", "Handleiding", "Zo werkt de app", "guide")}<div style="margin-top:18px">${btn("Uitloggen op dit apparaat", "logout", "wide")}</div>`);
+      + `<h2>Jij</h2><form data-form="me"><label class="field">Jouw naam, zo zien anderen je<input id="me-name" type="text" maxlength="40" autocomplete="off" value="${esc(S.me.name)}"></label>${S.me.is_admin ? `<label class="field">Jouw 06-nummer, zodat anderen jou kunnen appen<input id="me-phone" type="tel" maxlength="20" autocomplete="off" placeholder="Mag leeg blijven" value="${esc(S.me.phone)}"></label>` : ""}<button type="submit" class="btn wide" id="me-save" hidden>Opslaan</button></form>${H && H.theme === "sneeuw" ? `<button type="button" class="card toggle" role="switch" aria-checked="${snowOn()}" data-do="snow">${ic("theme")}<span class="grow"><span class="name">Dwarrelende sneeuw</span><span class="meta">Alleen op dit apparaat</span></span><span class="knob"></span></button>` : ""}<h2>Hulp</h2>${rowBtn("help", "Handleiding", "Zo werkt de app", "guide")}<div style="margin-top:18px">${btn("Uitloggen op dit apparaat", "logout", "wide")}</div>`);
   };
 
   V.theme = () => {
@@ -363,7 +380,7 @@
 <h2>Een bonnetje toevoegen</h2><ol><li>Tik onderin op Bon toevoegen en maak een foto van het bonnetje.</li><li>Kijk of het bedrag en de datum kloppen.</li><li>Tik iedereen uit die niet meedeed, en tik op Opslaan.</li></ol><p>Geen bonnetje? Kies dan Ik heb geen bonnetje en vul het bedrag zelf in.</p><p>Betaalt niet iedereen evenveel? Tik onder de namen op Anders verdelen. Bij Breuken geef je iemand meer of minder delen. Bij Euro's vul je in wat iemand betaalt, en delen de anderen de rest. Bij Uitgaven kan dit ook achteraf.</p>
 <h2>Uitgaven</h2><p>Hier staat wie wat heeft betaald. Tik op een regel om te kiezen wie er meebetaalt. Bij je eigen bonnetje kun je ook het bedrag aanpassen. Tik bovenin op Wie betaalt aan wie? voor de tussenstand.</p>
 <h2>De eindafrekening</h2><ol><li>De beheerder sluit aan het eind de rekening.</li><li>Wie geld krijgt, maakt per persoon een Tikkie, plakt de link in de app en stuurt hem met één tik via WhatsApp.</li><li>Wie moet betalen, krijgt een appje met de link. Tik daarna in de app op Ik heb betaald.</li></ol><p>Onder Eindafrekening zie je steeds wie er al betaald heeft.</p>
-${S.me.is_admin ? `<h2>Voor jou als beheerder</h2><p>Bij Instellingen maak je een nieuwe vakantie en nodig je de groep uit. Iedereen krijgt een eigen link. Iemand die link kwijt? Stuur hem opnieuw bij De groep. Is een link bij de verkeerde terechtgekomen, tik dan op de naam en kies Nieuwe link maken.</p><p>Bij Thema geef je de vakantie een eigen uiterlijk, met sneeuw of met zomerzon.</p>` : ""}
+${S.me.is_admin ? `<h2>Voor jou als beheerder</h2><p>Bij Instellingen maak je een nieuwe vakantie en nodig je de groep uit. Iedereen krijgt een eigen link. Iemand die link kwijt? Stuur hem opnieuw bij De groep. Is een link bij de verkeerde terechtgekomen, tik dan op de naam en kies Nieuwe link maken.</p><p>Bij Thema geef je de vakantie een eigen uiterlijk, met sneeuw of met zomerzon.</p>` : ""}${H && H.theme === "sneeuw" ? `<h2>Dwarrelende sneeuw</h2><p>Liever geen vlokjes in beeld? Zet ze uit bij Instellingen. Dat geldt alleen voor jouw telefoon.</p>` : ""}
 <h2>De app terugvinden</h2><p>Zet het appje met jouw link vast in WhatsApp, of zet Costalot op je beginscherm. Op een iPhone: tik in Safari op het deelteken (vierkantje met pijl omhoog) en kies Zet op beginscherm. Stuur jouw link niet door: wie hem heeft, kan als jou in de app.</p>
 <h2>Je gegevens</h2><p>Een maand nadat de rekening is gesloten, wist de app alles: de lijst, de bonnetjes, de foto's, de namen en de nummers. In de reservekopieën staat het nog ongeveer tien dagen langer.</p></div>`);
   };
@@ -630,6 +647,7 @@ ${S.me.is_admin ? `<h2>Voor jou als beheerder</h2><p>Bij Instellingen maak je ee
     sent(el, id) { api("/payments/" + id, "PATCH", { opened: true }).then(refresh).catch(() => {}); },
     invited(el, id) { api(`/holidays/${H.id}/members/${id}`, "PATCH", { invited: true }).then(refresh).catch(() => {}); },
     notified(el, id) { api(`/holidays/${H.id}/members/${id}`, "PATCH", { notified: true }).then(refresh).catch(() => {}); },
+    snow(el) { const on = !snowOn(); localStorage.setItem("snow", on ? "aan" : "uit"); el.setAttribute("aria-checked", on); snow(); },
     async theme(el) { const t = el.dataset.theme; if (t === H.theme) return; await api(`/holidays/${H.id}/theme`, "PUT", { theme: t }); await refresh(); toast("Iedereen ziet nu dit thema"); },
     async "pick-holiday"(el, id) { store.v = id; draft = edit = null; openExpense = null; await load(); go("list"); },
     "new-holiday"() { form = null; go("new"); }, "more-people"() { form = null; go("more"); },

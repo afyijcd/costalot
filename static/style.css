@@ -50,7 +50,16 @@ b { font-weight: 800; }
 [data-theme="sneeuw"] .sheet { border-radius: 0; }
 [data-theme="sneeuw"] .hero::before { top: -160px; background-repeat: repeat; animation: sneeuw 16s linear infinite; }
 @keyframes sneeuw { to { transform: translateY(160px); } }
-@media (prefers-reduced-motion: reduce) { [data-theme="sneeuw"] .hero::before { animation: none; } }
+.snow-off .hero::before { animation: none !important; }
+.flakes { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.flakes i { position: absolute; top: -12px; animation: val linear infinite; }
+.flakes b { display: block; border-radius: 50%; background: #bcd5e7; animation: dwarrel ease-in-out infinite alternate; }
+@keyframes val { to { transform: translateY(calc(100vh + 24px)); } }
+@keyframes dwarrel { from { transform: translateX(-14px); } to { transform: translateX(14px); } }
+.toggle { margin-top: 12px; min-height: 58px; gap: 12px; }
+.knob { flex: none; position: relative; width: 52px; height: 32px; border-radius: 16px; background: var(--muted); transition: background .15s; }
+.knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: transform .15s; }
+[aria-checked="true"] > .knob { background: var(--blue); } [aria-checked="true"] > .knob::after { transform: translateX(20px); }
 .top { display: flex; align-items: center; gap: 8px; min-height: 46px; }
 .top h1 { font-size: 28px; line-height: 1.1; font-weight: 900; overflow-wrap: anywhere; }
 .top h1.small { font-size: 24px; }
