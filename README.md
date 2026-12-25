@@ -26,6 +26,7 @@ link om in te loggen bij Tailscale. Aan het eind staan het adres en de code op h
 
 - Bijwerken: `cd /opt/costalot && git pull && bash deploy/install.sh`
 - Dagelijkse reservekopie: `BACKUP_DIR=/pad/naar/map bash deploy/install.sh` (de nieuwste 10 blijven bewaard)
+- Hangt de NAS aan een andere machine? Draai daar `deploy/nas-setup.sh <server> <map>`; die haalt de kopie dan elke nacht op.
 - Zet in de Tailscale-beheerconsole bij het apparaat `costalot` **Disable key expiry** aan, anders verloopt het adres na een half jaar.
 
 Alles wat van jou is, staat in `.env`, `data/` en `tailscale/`. Die mappen horen niet in git.
