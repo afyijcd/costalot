@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS holidays (
     end        TEXT NOT NULL,
     created    REAL NOT NULL,
     closed_at  REAL,
-    wipe_on    TEXT                              -- datum waarop alles wordt gewist
+    wipe_on    TEXT,                             -- datum waarop alles wordt gewist
+    theme      TEXT NOT NULL DEFAULT 'standaard'
 );
 CREATE TABLE IF NOT EXISTS members (
     holiday_id  INTEGER NOT NULL REFERENCES holidays(id) ON DELETE CASCADE,
@@ -116,7 +117,8 @@ def connect() -> sqlite3.Connection:
             _conn.execute("PRAGMA secure_delete=ON")  # gewist is echt weg uit het bestand
             _conn.executescript(SCHEMA)
             # Oudere databases krijgen de nieuwe kolommen erbij
-            for table, col, kind in (("expenses", "mode", "TEXT NOT NULL DEFAULT 'equal'"), ("shares", "value", "INTEGER")):
+            for table, col, kind in (("expenses", "mode", "TEXT NOT NULL DEFAULT 'equal'"), ("shares", "value", "INTEGER"),
+                                     ("holidays", "theme", "TEXT NOT NULL DEFAULT 'standaard'")):
                 if col not in {r["name"] for r in _conn.execute(f"PRAGMA table_info({table})")}:
                     _conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
         return _conn

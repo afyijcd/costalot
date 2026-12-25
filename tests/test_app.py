@@ -439,6 +439,25 @@ def test_find_date_and_shop():
     assert receipt.find_shop("ALBERT HEIJN 1234\nTexel") == "Albert Heijn"
 
 
+# ---------- thema ----------
+def test_theme_per_holiday(admin):
+    a, b = make(admin), make(admin, text="", name="Wintersport")
+    bram = as_person(admin, a, "Bram")
+    assert hol(bram, a)["theme"] == "standaard"
+    assert bram.put(f"/api/holidays/{a}/theme", json={"theme": "zomer"}).status_code == 403
+    assert admin.put(f"/api/holidays/{b}/theme", json={"theme": "sneeuw"}).status_code == 200
+    assert admin.put(f"/api/holidays/{a}/theme", json={"theme": "zomer"}).status_code == 200
+    assert admin.put(f"/api/holidays/{a}/theme", json={"theme": "herfst"}).status_code == 422
+    assert (hol(bram, a)["theme"], hol(admin, b)["theme"]) == ("zomer", "sneeuw")
+
+
+def test_old_database_gets_theme(app, tmp_path):
+    db.run("ALTER TABLE holidays DROP COLUMN theme")
+    db.run("INSERT INTO holidays(name,start,end,created) VALUES('Oud',?,?,0)", (TODAY, TODAY))
+    db.reset_for_tests(str(tmp_path))
+    assert db.one("SELECT theme FROM holidays")["theme"] == "standaard"
+
+
 # ---------- bestanden ----------
 def test_static_versions_match():
     root = os.path.join(os.path.dirname(__file__), "..", "static")

@@ -422,7 +422,7 @@ def state(v: int = 0, p: dict = Depends(me)):
         i["_o"] = route.aisle_order(route.aisle_for(i["name"], i.pop("category")))
     items.sort(key=lambda i: (i["checked"], 0 if i["checked"] else i["_o"], -(i["checked_at"] or 0), i["added_at"]))
     out["holiday"] = {
-        "id": hid, "name": hol["name"], "start": hol["start"], "end": hol["end"],
+        "id": hid, "name": hol["name"], "start": hol["start"], "end": hol["end"], "theme": hol["theme"],
         "closed": closed, "closed_on": iso(hol["closed_at"]), "wipe_on": hol["wipe_on"],
         "seen_final": bool(mine_row["seen_final"]), "joined": bool(mine_row["joined_at"]),
         "admin": next((m["name"] for m in members if m["is_admin"]), ""),
@@ -516,6 +516,18 @@ def patch_holiday(hid: int, body: HolidayPatch, p: dict = Depends(admin)):
         raise HTTPException(400, "Geef de vakantie een naam")
     valid_dates(body.start, body.end)
     db.run("UPDATE holidays SET name=?, start=?, end=? WHERE id=?", (body.name.strip(), body.start, body.end, hid))
+    hub.bump()
+    return {"ok": True}
+
+
+class ThemeIn(BaseModel):
+    theme: Literal["standaard", "sneeuw", "zomer"]
+
+
+@app.put("/api/holidays/{hid}/theme")
+def put_theme(hid: int, body: ThemeIn, p: dict = Depends(admin)):
+    member_of(hid, p)
+    db.run("UPDATE holidays SET theme=? WHERE id=?", (body.theme, hid))
     hub.bump()
     return {"ok": True}
 

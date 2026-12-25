@@ -5,6 +5,7 @@
   const ICONS = {
     help: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1.9-1.1 1.8M12 16.8h.01",
     calc: "M5 3h14v18H5zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01",
+    theme: "M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5",
     pen: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3", chev: "M9 5l7 7-7 7", down: "M6 9l6 6 6-6",
     list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01", set: "M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4",
     bon: "M6 3v18l2-1.5L10 21l2-1.5 2 1.5 2-1.5 2 1.5V3zM9 8h6M9 12h6",
@@ -42,6 +43,21 @@
   let view = "list", arg = null;                // scherm
   let openExpense = null, draft = null, edit = null, form = null;
   let events = null, link = null, problem = "";
+  // Thema per vakantie: [naam, zin erbij, kleur van de balk, tekening onderin]
+  const THEMES = {
+    standaard: ["Standaard", "Blauw met golven", "#1a66d6", `<circle cx="318" cy="40" r="15" fill="#ffe9a8"/><path fill="#c7ddff" d="M0 52 C60 32 110 68 180 48 S300 26 390 46 V130 H0Z"/><path fill="#7fb0f3" d="M0 74 C70 58 130 90 200 72 S320 54 390 72 V130 H0Z"/><path fill="#1a66d6" d="M0 98 C80 84 150 110 230 94 S340 82 390 94 V130 H0Z"/>`],
+    sneeuw: ["Sneeuw", "Voor de wintersport of een huisje in de kou", "#23507a", `<path fill="#b9d0e2" d="M0 72L52 34l30 22 44-32 52 40 40-24 46 30 38-26 88 50V130H0z"/><path fill="#fff" d="M52 34l-13 9.5 8-1 6 5 5-5 7 2zM126 24l-15 11 8-1 7 6 6-5 9 1zM218 40l-11 6.6 7 0 5 4 4-4 6 0z"/><path fill="#d9e8f2" d="M0 66C60 50 120 74 190 64S320 50 390 64V130H0z"/><path fill="#6b5344" d="M298.68 63.8h2.64v4.4h-2.64z"/><path fill="#2f6b5a" d="M300 39.6l6.6 9.9h-3.3l5.5 7.7h-3.3l4.4 6.6h-19.8l4.4 -6.6h-3.3l5.5 -7.7h-3.3z"/><path fill="#fff" d="M300 39.6l3.74 5.72q-3.74 2.2 -7.48 0z"/><path fill="#6b5344" d="M320.26 65.1h3.48v5.8h-3.48z"/><path fill="#24594b" d="M322 33.2l8.7 13.05h-4.35l7.25 10.15h-4.35l5.8 8.7h-26.1l5.8 -8.7h-4.35l7.25 -10.15h-4.35z"/><path fill="#fff" d="M322 33.2l4.93 7.54q-4.93 2.9 -9.86 0z"/><path fill="#6b5344" d="M342.8 63h2.4v4h-2.4z"/><path fill="#2f6b5a" d="M344 41l6 9h-3l5 7h-3l4 6h-18l4 -6h-3l5 -7h-3z"/><path fill="#fff" d="M344 41l3.4 5.2q-3.4 2 -6.8 0z"/><path fill="#6b5344" d="M148.8 67h2.4v4h-2.4z"/><path fill="#2f6b5a" d="M150 45l6 9h-3l5 7h-3l4 6h-18l4 -6h-3l5 -7h-3z"/><path fill="#fff" d="M150 45l3.4 5.2q-3.4 2 -6.8 0z"/><path fill="#6b5344" d="M166.44 67.4h3.12v5.2h-3.12z"/><path fill="#24594b" d="M168 38.8l7.8 11.7h-3.9l6.5 9.1h-3.9l5.2 7.8h-23.4l5.2 -7.8h-3.9l6.5 -9.1h-3.9z"/><path fill="#fff" d="M168 38.8l4.42 6.76q-4.42 2.6 -8.84 0z"/><g><circle cx="62" cy="62" r="9" fill="#fff" stroke="#9db8cc"/><circle cx="62" cy="48" r="6.5" fill="#fff" stroke="#9db8cc"/><path fill="#c0392b" d="M56 53h12v3H56zM65 55h3v7h-3z"/><path fill="#e67e22" d="M62 47l7 1.5-7 1z"/><circle cx="60" cy="46" r=".9" fill="#11283d"/><circle cx="64" cy="46" r=".9" fill="#11283d"/><path fill="#11283d" d="M55 42h14v1.8H55zM58 34h8v8h-8z"/></g><path fill="#8fb3cd" d="M0 80C80 66 150 86 230 76S340 68 390 78V130H0z"/><path fill="#23507a" d="M0 102C80 88 150 112 230 98S340 88 390 98V130H0z"/>`],
+    zomer: ["Zomer", "Zon, zee en strand", "#b84309", `<circle cx="250" cy="56" r="22" fill="#ffc53d"/><circle cx="250" cy="56" r="29" fill="#ffc53d" opacity=".25"/><path fill="#2aa5b5" d="M0 58C30 54 60 61 95 57S160 54 195 58 260 61 300 57 360 54 390 58V130H0z"/><path fill="#7fd0d6" d="M222 62h56v2h-56zM232 67h36v2h-36z"/><path fill="#e8543f" d="M118 40v15h-13zM121 36v19h14z"/><path fill="#fff" d="M103 57h34l-5 6h-24z"/><path fill="#f3d29b" d="M0 66C70 62 130 84 210 78S330 64 390 66V130H0z"/><path fill="#7a5230" d="M334 72C336 56 341 46 349 38l3 2C345 49 341 58 340 72z"/><g fill="#2f8f4e"><path d="M350 39C340 28 328 30 322 39 332 35 341 36 350 39z"/><path d="M350 39C346 27 334 22 326 25 337 28 344 32 350 39z"/><path d="M350 39C352 27 364 23 373 27 362 29 355 32 350 39z"/><path d="M350 39C361 30 373 33 378 43 368 37 359 37 350 39z"/><path d="M350 39C358 42 363 49 362 57 358 49 354 44 350 39z"/></g><path fill="#7a5230" d="M57 40l2-.6 7 36-2 .4z"/><path fill="#e8543f" d="M30 52C32 38 44 30 57 33 70 31 82 40 86 41 80 33 70 27 57 28 40 28 29 40 30 52z"/><path fill="#e8543f" d="M28 54C28 36 42 27 56 28S82 36 87 44C78 42 68 43 58 46S38 50 28 54z"/><path fill="#fff1d6" d="M46 49.5C46 40 50 32 56 28 62 31 68 37 69 43.3 65 44 61 45 58 46 54 47 50 48.5 46 49.5z"/><path fill="#b84309" d="M0 104C80 92 150 114 230 102S340 92 390 102V130H0z"/>`],
+  };
+  const scene = (t) => `<svg viewBox="0 22 390 108" preserveAspectRatio="xMidYMin slice" aria-hidden="true">${THEMES[t][3]}</svg>`;
+  function applyTheme() {
+    const t = H && THEMES[H.theme] ? H.theme : "standaard", root = document.documentElement;
+    if (root.dataset.theme === t) return;
+    root.dataset.theme = t;
+    $("#waves").innerHTML = scene(t);
+    document.querySelector('meta[name="theme-color"]').content = THEMES[t][2];
+  }
+
   const store = {
     get v() { return Number(localStorage.getItem("v") || 0); },
     set v(x) { localStorage.setItem("v", String(x || 0)); },
@@ -282,8 +298,14 @@
   V.settings = () => {
     hero("Instellingen", H ? H.name : "");
     const inn = H ? H.members.filter((m) => m.joined).length : 0;
-    setSheet((S.me.is_admin ? `<h2>Beheer</h2>${H ? rowBtn("people", "De groep", `${inn} van de ${H.members.length} zitten erin`, "group") : ""}${rowBtn("list", "Mijn vakanties", `${S.holidays.length} van de ${S.max_holidays} in gebruik`, "holidays")}` : S.holidays.length > 1 ? rowBtn("list", "Mijn vakanties", `Je doet mee met ${S.holidays.length} vakanties`, "holidays") : "")
+    setSheet((S.me.is_admin ? `<h2>Beheer</h2>${H ? rowBtn("people", "De groep", `${inn} van de ${H.members.length} zitten erin`, "group") + rowBtn("theme", "Thema", `${(THEMES[H.theme] || THEMES.standaard)[0]}, voor ${H.name}`, "theme") : ""}${rowBtn("list", "Mijn vakanties", `${S.holidays.length} van de ${S.max_holidays} in gebruik`, "holidays")}` : S.holidays.length > 1 ? rowBtn("list", "Mijn vakanties", `Je doet mee met ${S.holidays.length} vakanties`, "holidays") : "")
       + `<h2>Jij</h2><form data-form="me"><label class="field">Jouw naam, zo zien anderen je<input id="me-name" type="text" maxlength="40" autocomplete="off" value="${esc(S.me.name)}"></label>${S.me.is_admin ? `<label class="field">Jouw 06-nummer, zodat anderen jou kunnen appen<input id="me-phone" type="tel" maxlength="20" autocomplete="off" placeholder="Mag leeg blijven" value="${esc(S.me.phone)}"></label>` : ""}<button type="submit" class="btn wide" id="me-save" hidden>Opslaan</button></form><h2>Hulp</h2>${rowBtn("help", "Handleiding", "Zo werkt de app", "guide")}<div style="margin-top:18px">${btn("Uitloggen op dit apparaat", "logout", "wide")}</div>`);
+  };
+
+  V.theme = () => {
+    if (!S.me.is_admin) return back();
+    hero("Thema", H.name, { back: true });
+    setSheet(`<p class="hint" style="margin-top:0">Iedereen in deze vakantie ziet het thema dat jij kiest.</p>${Object.keys(THEMES).map((t) => { const on = t === H.theme; return `<button type="button" class="theme ${on ? "on" : ""}" data-theme="${t}" data-do="theme" aria-pressed="${on}"><span class="pic">${scene(t)}</span><span class="l"><span class="grow"><b>${THEMES[t][0]}</b><small>${THEMES[t][1]}</small></span>${on ? ic("ok") : ""}</span></button>`; }).join("")}`);
   };
 
   V.holidays = () => {
@@ -341,7 +363,7 @@
 <h2>Een bonnetje toevoegen</h2><ol><li>Tik onderin op Bon toevoegen en maak een foto van het bonnetje.</li><li>Kijk of het bedrag en de datum kloppen.</li><li>Tik iedereen uit die niet meedeed, en tik op Opslaan.</li></ol><p>Geen bonnetje? Kies dan Ik heb geen bonnetje en vul het bedrag zelf in.</p><p>Betaalt niet iedereen evenveel? Tik onder de namen op Anders verdelen. Bij Breuken geef je iemand meer of minder delen. Bij Euro's vul je in wat iemand betaalt, en delen de anderen de rest. Bij Uitgaven kan dit ook achteraf.</p>
 <h2>Uitgaven</h2><p>Hier staat wie wat heeft betaald. Tik op een regel om te kiezen wie er meebetaalt. Bij je eigen bonnetje kun je ook het bedrag aanpassen. Tik bovenin op Wie betaalt aan wie? voor de tussenstand.</p>
 <h2>De eindafrekening</h2><ol><li>De beheerder sluit aan het eind de rekening.</li><li>Wie geld krijgt, maakt per persoon een Tikkie, plakt de link in de app en stuurt hem met één tik via WhatsApp.</li><li>Wie moet betalen, krijgt een appje met de link. Tik daarna in de app op Ik heb betaald.</li></ol><p>Onder Eindafrekening zie je steeds wie er al betaald heeft.</p>
-${S.me.is_admin ? `<h2>Voor jou als beheerder</h2><p>Bij Instellingen maak je een nieuwe vakantie en nodig je de groep uit. Iedereen krijgt een eigen link. Iemand die link kwijt? Stuur hem opnieuw bij De groep. Is een link bij de verkeerde terechtgekomen, tik dan op de naam en kies Nieuwe link maken.</p>` : ""}
+${S.me.is_admin ? `<h2>Voor jou als beheerder</h2><p>Bij Instellingen maak je een nieuwe vakantie en nodig je de groep uit. Iedereen krijgt een eigen link. Iemand die link kwijt? Stuur hem opnieuw bij De groep. Is een link bij de verkeerde terechtgekomen, tik dan op de naam en kies Nieuwe link maken.</p><p>Bij Thema geef je de vakantie een eigen uiterlijk, met sneeuw of met zomerzon.</p>` : ""}
 <h2>De app terugvinden</h2><p>Zet het appje met jouw link vast in WhatsApp, of zet Costalot op je beginscherm. Op een iPhone: tik in Safari op het deelteken (vierkantje met pijl omhoog) en kies Zet op beginscherm. Stuur jouw link niet door: wie hem heeft, kan als jou in de app.</p>
 <h2>Je gegevens</h2><p>Een maand nadat de rekening is gesloten, wist de app alles: de lijst, de bonnetjes, de foto's, de namen en de nummers. In de reservekopieën staat het nog ongeveer tien dagen langer.</p></div>`);
   };
@@ -366,7 +388,7 @@ ${S.me.is_admin ? `<h2>Voor jou als beheerder</h2><p>Bij Instellingen maak je ee
 
   // ---------- tonen en navigeren ----------
   const TABS = [["list", "Lijst", "list"], ["bon", "Bon toevoegen", "cam"], ["expenses", "Uitgaven", "bon"], ["bill", "Eindafrekening", "calc"], ["settings", "Instellingen", "set"]];
-  const PARENT = { totals: "expenses", editExp: "expenses", splitExp: "expenses", tikkies: "bill", group: "settings", holidays: "settings", new: "settings", more: "settings", holiday: "settings", guide: "settings" };
+  const PARENT = { totals: "expenses", editExp: "expenses", splitExp: "expenses", tikkies: "bill", group: "settings", theme: "settings", holidays: "settings", new: "settings", more: "settings", holiday: "settings", guide: "settings" };
   const parent = (v) => (v === "totals" && H && H.closed ? "bill" : PARENT[v]);
   const FORMS = { bon: 1, editExp: 1, splitExp: 1, new: 1, more: 1, holiday: 1, settings: 1, login: 1, welcome: 1, first: 1 };
   const NOHOL = { holidays: 1, new: 1, guide: 1, settings: 1, holiday: 1 };
@@ -384,6 +406,7 @@ ${S.me.is_admin ? `<h2>Voor jou als beheerder</h2><p>Bij Instellingen maak je ee
     const cur = parent(v) || v;
     $("#tabs").hidden = full;
     if (!full) $("#tabs").innerHTML = TABS.map((t) => `<button type="button" class="${t[0] === cur ? "active" : ""} ${t[0]}" data-do="tab" data-to="${t[0]}" ${t[0] === cur ? 'aria-current="page"' : ""}><span>${ic(t[2])}</span>${t[1]}</button>`).join("");
+    applyTheme();
     V[v]();
     document.title = H && v !== "login" ? H.name + " · Costalot" : "Costalot";
   }
@@ -607,6 +630,7 @@ ${S.me.is_admin ? `<h2>Voor jou als beheerder</h2><p>Bij Instellingen maak je ee
     sent(el, id) { api("/payments/" + id, "PATCH", { opened: true }).then(refresh).catch(() => {}); },
     invited(el, id) { api(`/holidays/${H.id}/members/${id}`, "PATCH", { invited: true }).then(refresh).catch(() => {}); },
     notified(el, id) { api(`/holidays/${H.id}/members/${id}`, "PATCH", { notified: true }).then(refresh).catch(() => {}); },
+    async theme(el) { const t = el.dataset.theme; if (t === H.theme) return; await api(`/holidays/${H.id}/theme`, "PUT", { theme: t }); await refresh(); toast("Iedereen ziet nu dit thema"); },
     async "pick-holiday"(el, id) { store.v = id; draft = edit = null; openExpense = null; await load(); go("list"); },
     "new-holiday"() { form = null; go("new"); }, "more-people"() { form = null; go("more"); },
     "edit-holiday"(el, id) { const x = find(S.holidays, id); form = { id, name: x.name, start: x.start, end: x.end }; go("holiday"); },

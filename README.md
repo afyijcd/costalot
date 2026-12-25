@@ -7,6 +7,7 @@ eind een eerlijke afrekening. Deelnemers hoeven niets te installeren, ze openen 
 - **Bonnetjes**: foto maken, de app leest het bedrag en de datum (op de eigen server, met Tesseract), en je tikt uit wie niet meedeed.
 - **Eindafrekening**: zo weinig mogelijk betalingen. Wie geld krijgt, plakt per persoon een Tikkie-link en stuurt die via WhatsApp vanaf de eigen telefoon.
 - **Groepen**: tot 5 vakanties tegelijk, elke deelnemer ziet alleen de eigen vakanties.
+- **Thema's**: de beheerder kiest per vakantie Standaard, Sneeuw of Zomer.
 - **Privacy**: een maand na het sluiten van de rekening wordt alles gewist, ook foto's, namen en nummers.
 
 Python (FastAPI), SQLite en gewone JavaScript, zonder build-stap.
