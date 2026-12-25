@@ -70,12 +70,14 @@ CREATE TABLE IF NOT EXISTS expenses (
     cents       INTEGER NOT NULL,
     date        TEXT NOT NULL,
     photo       TEXT REFERENCES photos(id) ON DELETE SET NULL,
-    created     REAL NOT NULL
+    created     REAL NOT NULL,
+    mode        TEXT NOT NULL DEFAULT 'equal'    -- equal, parts (breuken) of euro
 );
 CREATE INDEX IF NOT EXISTS idx_expenses ON expenses(holiday_id);
 CREATE TABLE IF NOT EXISTS shares (
     expense_id  INTEGER NOT NULL REFERENCES expenses(id) ON DELETE CASCADE,
     person_id   INTEGER NOT NULL REFERENCES persons(id),
+    value       INTEGER,                         -- parts: aantal delen; euro: centen, leeg = deelt de rest
     PRIMARY KEY (expense_id, person_id)
 );
 CREATE TABLE IF NOT EXISTS payments (
@@ -113,6 +115,10 @@ def connect() -> sqlite3.Connection:
             _conn.execute("PRAGMA foreign_keys=ON")
             _conn.execute("PRAGMA secure_delete=ON")  # gewist is echt weg uit het bestand
             _conn.executescript(SCHEMA)
+            # Oudere databases krijgen de nieuwe kolommen erbij
+            for table, col, kind in (("expenses", "mode", "TEXT NOT NULL DEFAULT 'equal'"), ("shares", "value", "INTEGER")):
+                if col not in {r["name"] for r in _conn.execute(f"PRAGMA table_info({table})")}:
+                    _conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
         return _conn
 
 

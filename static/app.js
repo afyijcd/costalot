@@ -109,6 +109,60 @@
   }
   const chips = (sel, act) => `<div class="chips">${H.members.map((m) => { const on = sel.indexOf(m.id) >= 0; return `<button type="button" class="chip ${on ? "" : "out"}" aria-pressed="${on}" data-do="${act}" data-id="${m.id}">${ic("ok")}<span class="t">${esc(m.name)}</span></button>`; }).join("")}</div>`;
   const per = (c, n) => !n ? "Kies wie er meededen" : n === 1 ? "Eén persoon betaalt alles" : c ? `Samen ${n}, dus ${c % n ? "ongeveer " : ""}${eu(Math.round(c / n))} per persoon` : `Samen ${n}`;
+  // ---------- anders verdelen: in breuken of in euro's ----------
+  // d: { amount, shares, mode, values }. In euro's zijn values de getypte teksten; leeg = deelt de rest.
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  const frac = (a, b) => { const g = gcd(a, b); return a === b ? "alles" : a / g + "/" + b / g; };
+  const euroVal = (t) => { t = String(t == null ? "" : t).trim(); return t === "" ? null : /^[€\s]*0+([.,]0{1,2})?$/.test(t) ? 0 : toCents(t) === null ? NaN : toCents(t); };
+  function splitState(d) {
+    const c = toCents(d.amount) || 0, n = d.shares.length;
+    if (d.mode === "parts") { const total = d.shares.reduce((a, i) => a + (d.values[i] || 1), 0); return { c, total, ok: n > 0 }; }
+    const v = d.shares.map((i) => euroVal(d.values[i])), bad = v.some((x) => x !== x), open = v.filter((x) => x === null).length, left = c - v.reduce((a, x) => a + (x || 0), 0);
+    return { c, open, left, bad, each: open ? left / open : 0, ok: n > 0 && !bad && left >= 0 && (open > 0 || left === 0) };
+  }
+  function splitMsg(d) {
+    const s = splitState(d);
+    if (!d.shares.length) return "Kies wie er meededen";
+    if (d.mode === "parts") return `Samen ${many(s.total, "deel", "delen")}`;
+    if (!s.c) return "Vul eerst het eindbedrag in";
+    if (s.bad) return "Vul bedragen in zoals 12,50";
+    if (s.left < 0) return `Dit is ${eu(s.left)} te veel`;
+    if (s.open) return s.left ? `De rest, ${eu(s.left)}, ${s.open === 1 ? "is voor wie leeg is" : `delen de ${s.open} lege vakjes gelijk`}` : "Alles is verdeeld, wie leeg is betaalt niets";
+    return s.left ? `Er is nog ${eu(s.left)} over` : "Klopt, alles is verdeeld";
+  }
+  function splitInner(d) {
+    if (d.mode === "equal") return `<p class="per">${per(toCents(d.amount), d.shares.length)}</p><button type="button" class="text-btn other" data-do="split-mode" data-to="parts">Anders verdelen</button>`;
+    const s = splitState(d), ms = [["equal", "Gelijk"], ["parts", "Breuken"], ["euro", "Euro's"]];
+    return `<h2>Hoe verdelen?</h2><div class="seg" role="group" aria-label="Hoe verdelen?">${ms.map((m) => `<button type="button" class="${m[0] === d.mode ? "active" : ""}" aria-pressed="${m[0] === d.mode}" data-do="split-mode" data-to="${m[0]}">${m[1]}</button>`).join("")}</div>`
+      + H.members.filter((m) => d.shares.indexOf(m.id) >= 0).map((m) => {
+        const v = d.values[m.id] || 1, nm = esc(m.name);
+        return d.mode === "parts"
+          ? `<div class="split-row">${av(m.id)}<span class="nm"><b>${nm}</b><small>${frac(v, s.total)}${s.c ? ` is ${eu(Math.round(s.c * v / s.total))}` : ""}</small></span><button type="button" class="step" data-do="part" data-id="${m.id}" data-by="-1" aria-label="${nm} een deel minder" ${v <= 1 ? "disabled" : ""}>−</button><b class="cnt">${v}</b><button type="button" class="step" data-do="part" data-id="${m.id}" data-by="1" aria-label="${nm} een deel meer" ${v >= 20 ? "disabled" : ""}>+</button></div>`
+          : `<label class="split-row">${av(m.id)}<span class="nm"><b>${nm}</b></span><span class="eur">€</span><input type="text" inputmode="decimal" autocomplete="off" data-euro="${m.id}" aria-label="Bedrag voor ${nm}" value="${esc(d.values[m.id])}"></label>`;
+      }).join("") + `<p class="split-msg" id="split-msg" role="status"></p>${d.mode === "euro" ? `<p class="hint">Vul alleen in wat afwijkt. Wie leeg blijft, deelt de rest gelijk.</p>` : `<p class="hint">Geef meer delen aan wie meer betaalt. Met 2, 1 en 1 betaalt de eerste de helft.</p>`}`;
+  }
+  const splitBox = (d) => `<div id="split">${splitInner(d)}</div>`;
+  function splitLive(d) {
+    const p = $("#split-msg"); if (!p) return;
+    const s = splitState(d); p.textContent = splitMsg(d); p.classList.toggle("bad", !s.ok);
+    document.querySelectorAll("[data-euro]").forEach((i) => { i.placeholder = s.c && !s.bad && s.left >= 0 ? num(Math.round(s.each)) : "0,00"; });
+  }
+  function paintSplit(d) { const b = $("#split"); if (b) { b.innerHTML = splitInner(d); splitLive(d); } }
+  const curSplit = () => (view === "bon" ? draft : edit);
+  function setMode(d, mode) {
+    if (mode === d.mode) return;
+    d.values = {}; d.mode = mode;
+    if (mode === "parts") d.shares.forEach((i) => { d.values[i] = 1; });
+  }
+  // Wat er naar de server gaat; null (met melding) als het nog niet klopt
+  function splitBody(d) {
+    if (!d.shares.length) { toast("Kies minstens één persoon die meedeed"); return null; }
+    if (d.mode === "euro" && !splitState(d).ok) { toast(splitMsg(d)); return null; }
+    const values = {};
+    if (d.mode !== "equal") d.shares.forEach((i) => { values[i] = d.mode === "parts" ? d.values[i] || 1 : euroVal(d.values[i]); });
+    return { shares: d.shares, mode: d.mode, values };
+  }
+  const editOf = (e) => { const values = {}; e.shares.forEach((i) => { const v = e.values[i]; values[i] = e.mode === "euro" ? (v == null ? "" : num(v)) : v; }); return { id: e.id, amount: num(e.cents), date: e.date, shop: e.shop, shares: e.shares.slice(), was: e.cents, mode: e.mode, values }; };
   const pay = (p) => `<div class="card pay">${av(p.from)}<b class="n">${esc(isMe(p.from) ? "Jij" : mem(p.from).name)}</b>${ic("arr")}${av(p.to)}<b class="n grow">${esc(isMe(p.to) ? "Jij" : mem(p.to).name)}</b><b class="num">${eu(p.cents)}</b></div>`;
   function setSheet(html) { $("#sheet").innerHTML = html; }
 
@@ -138,25 +192,27 @@
   V.bon = () => {
     hero("Bon toevoegen", H.name);
     if (H.closed) return setSheet(`<div class="lock">${ic("lock")}<p>De rekening is gesloten. Er kunnen geen bonnetjes meer bij.</p></div>`);
-    if (!draft) draft = { shares: H.members.map((m) => m.id), payer: S.me.id, amount: "", date: today(), shop: "" };
+    if (!draft) draft = { shares: H.members.map((m) => m.id), payer: S.me.id, amount: "", date: today(), shop: "", mode: "equal", values: {} };
     draft.shares = draft.shares.filter((id) => H.members.some((m) => m.id === id));
     const d = draft, who = `<h2>Wie deden er mee?</h2>${chips(d.shares, "draft-chip")}`;
     if (!d.preview && !d.without) {
       return setSheet(`<button type="button" class="camera" data-do="camera"><span>${ic("cam")}</span>Maak een foto van het bonnetje</button>${who}<p class="hint">Iedereen staat aan. Tik iemand uit die niet meedeed.</p><div class="stack">${btn("Een foto kiezen die ik al heb", "library")}${btn("Ik heb geen bonnetje", "without")}</div>`);
     }
     const note = d.reading ? "De app leest het bonnetje. Je kunt het bedrag ook zelf invullen." : d.failed ? esc(d.failed) : d.read === "yes" ? "De app las dit van de foto. Klopt het bedrag?" : d.read === "no" ? "De app kon het bedrag niet lezen. Vul het zelf in." : "";
-    const c = toCents(d.amount), blocked = d.uploading || (d.preview && !d.photo);
+    const blocked = d.uploading || (d.preview && !d.photo);
     setSheet((d.without ? `${expenseFields(d)}${payerSelect(d.payer)}` : `<div class="bon-top"><div class="shot"><button type="button" class="img" data-do="photo" data-src="${d.preview}" aria-label="Foto groot bekijken"><img src="${d.preview}" alt="Jouw foto van het bonnetje"></button><button type="button" class="text-btn" data-do="camera">Opnieuw maken</button></div><div class="fields">${expenseFields(d)}${payerSelect(d.payer)}</div></div>`)
-      + (note ? `<p class="note" role="status">${note}</p>` : "") + shopField(d) + who + `<p class="per" id="per">${per(c, d.shares.length)}</p>${btn(blocked && !d.failed ? "Foto wordt verstuurd…" : "Opslaan", "save-bon", "primary wide", null, blocked ? "disabled" : "")}${d.without ? btn("Toch een foto maken", "camera", "wide") : btn("Annuleren", "cancel-bon", "wide")}`);
+      + (note ? `<p class="note" role="status">${note}</p>` : "") + shopField(d) + who + `${splitBox(d)}${btn(blocked && !d.failed ? "Foto wordt verstuurd…" : "Opslaan", "save-bon", "primary wide", null, blocked ? "disabled" : "")}${d.without ? btn("Toch een foto maken", "camera", "wide") : btn("Annuleren", "cancel-bon", "wide")}`);
+    splitLive(d);
   };
 
+  const divided = (e) => { const total = e.shares.reduce((a, i) => a + (e.values[i] || 0), 0); return H.members.filter((m) => e.shares.indexOf(m.id) >= 0).map((m) => `<div class="stand">${av(m.id)}<b class="nm">${esc(m.name)}</b>${e.mode === "parts" ? `<span class="pill">${frac(e.values[m.id], total)}</span>` : ""}<b class="num amt">${eu(e.amounts[m.id])}</b></div>`).join(""); };
   V.expenses = () => {
     hero("Uitgaven", H.name, { right: `<div class="right"><b class="num">${eu(H.total)}</b><span>samen uitgegeven</span></div>`, extra: H.expenses.length ? `<button type="button" class="hero-link" data-do="go" data-to="totals"><span class="grow">Wie betaalt aan wie?</span>${ic("chev")}</button>` : "" });
     if (!H.expenses.length) return setSheet(`<p class="empty">Nog geen uitgaven. Tik onderin op Bon toevoegen als je iets voor de groep hebt betaald.</p>`);
     const all = H.members.length;
     setSheet(`<div class="grid thead"><span>Datum</span><span>Wie betaalde</span><span class="center">Met</span><span class="amt" style="font-weight:800">Bedrag</span><span class="center">Bon</span></div>` + H.expenses.map((e) => {
       const o = openExpense === e.id && !H.closed, n = e.shares.length;
-      return `<div class="exp ${o ? "open" : ""}"><div class="grid"><span class="when">${shortDay(e.date)}</span><button type="button" class="row-tap" style="padding-left:0" data-do="open-exp" data-id="${e.id}" aria-expanded="${o}"><b style="display:block;line-height:1.15;overflow-wrap:anywhere">${esc(mem(e.payer).name)}</b><span class="shop">${esc(e.shop || "Zonder winkel")}</span></button><button type="button" class="with ${n === all ? "" : "part"}" data-do="open-exp" data-id="${e.id}" aria-label="${n} van de ${all} doen mee">${n}/${all}</button><b class="num amt">${num(e.cents)}</b>${e.photo ? `<button type="button" class="photo-btn" data-do="photo" data-src="/api/photos/${e.photo}" aria-label="Foto van het bonnetje bekijken">${ic("bon")}</button>` : `<span class="center" aria-label="geen foto" style="color:var(--muted)">–</span>`}</div>${o ? `<div class="detail"><p>Wie doet mee? ${per(e.cents, n)}.</p>${chips(e.shares, "share")}${e.mine ? `<div style="margin-top:10px">${btn("Bedrag aanpassen", "edit-exp", "white wide", "pen", `data-id="${e.id}"`)}</div>` : ""}</div>` : ""}</div>`;
+      return `<div class="exp ${o ? "open" : ""}"><div class="grid"><span class="when">${shortDay(e.date)}</span><button type="button" class="row-tap" style="padding-left:0" data-do="open-exp" data-id="${e.id}" aria-expanded="${o}"><b style="display:block;line-height:1.15;overflow-wrap:anywhere">${esc(mem(e.payer).name)}</b><span class="shop">${esc(e.shop || "Zonder winkel")}${e.mode === "equal" ? "" : `<br>Eigen verdeling`}</span></button><button type="button" class="with ${n === all ? "" : "part"}" data-do="open-exp" data-id="${e.id}" aria-label="${n} van de ${all} doen mee">${n}/${all}</button><b class="num amt">${num(e.cents)}</b>${e.photo ? `<button type="button" class="photo-btn" data-do="photo" data-src="/api/photos/${e.photo}" aria-label="Foto van het bonnetje bekijken">${ic("bon")}</button>` : `<span class="center" aria-label="geen foto" style="color:var(--muted)">–</span>`}</div>${o ? `<div class="detail">${e.mode === "equal" ? `<p>Wie doet mee? ${per(e.cents, n)}.</p>${chips(e.shares, "share")}<div style="margin-top:10px">${btn("Anders verdelen", "split-exp", "white wide", null, `data-id="${e.id}"`)}</div>` : `<p>Eigen verdeling, ${e.mode === "parts" ? "in breuken" : "in euro's"}:</p>${divided(e)}<div style="margin-top:10px">${btn("Verdeling aanpassen", "split-exp", "white wide", null, `data-id="${e.id}"`)}</div>`}${e.mine ? `<div style="margin-top:10px">${btn("Bedrag aanpassen", "edit-exp", "white wide", "pen", `data-id="${e.id}"`)}</div>` : ""}</div>` : ""}</div>`;
     }).join("") + `<p class="hint">${H.closed ? "De rekening is gesloten, er kan niets meer veranderen." : "Tik op een regel om te kiezen wie er meebetaalt."}</p>`);
   };
 
@@ -264,16 +320,25 @@
   V.editExp = () => {
     const e = H.expenses.filter((x) => x.id === arg)[0];
     if (!e || !e.mine || H.closed) return back();
-    if (!edit || edit.id !== e.id) edit = { id: e.id, amount: num(e.cents), date: e.date, shop: e.shop, shares: e.shares.slice(), was: e.cents };
+    if (!edit || edit.id !== e.id) edit = editOf(e);
     hero("Bonnetje aanpassen", `${e.shop || mem(e.payer).name}, ${shortDay(e.date)} ${MONTHS[day(e.date).getMonth()]}`, { back: true });
     const fields = `<label class="field">Bedrag<input id="f-amount" class="big-amount" type="text" inputmode="decimal" autocomplete="off" value="${esc(edit.amount)}"></label><p class="hint">Was ${eu(edit.was)}</p><label class="field">Datum<input id="f-date" type="date" value="${esc(edit.date)}" max="${today()}"></label>`;
     setSheet((e.photo ? `<div class="bon-top"><div class="shot"><button type="button" class="img" data-do="photo" data-src="/api/photos/${e.photo}" aria-label="Foto groot bekijken"><img src="/api/photos/${e.photo}" alt="Foto van het bonnetje"></button></div><div class="fields">${fields}</div></div>` : fields)
-      + shopField(edit) + `<h2>Wie deden er mee?</h2>${chips(edit.shares, "edit-chip")}<p class="per" id="per">${per(toCents(edit.amount), edit.shares.length)}</p>${btn("Opslaan", "save-exp", "primary wide")}${btn("Bonnetje verwijderen", "del-exp", "danger wide", "trash")}<p class="hint">Alleen wie het bonnetje toevoegde of betaalde en de beheerder kunnen dit aanpassen, tot de rekening is gesloten.</p>`);
+      + shopField(edit) + `<h2>Wie deden er mee?</h2>${chips(edit.shares, "edit-chip")}${splitBox(edit)}${btn("Opslaan", "save-exp", "primary wide")}${btn("Bonnetje verwijderen", "del-exp", "danger wide", "trash")}<p class="hint">Alleen wie het bonnetje toevoegde of betaalde en de beheerder kunnen dit aanpassen, tot de rekening is gesloten.</p>`);
+    splitLive(edit);
+  };
+  V.splitExp = () => {
+    const e = H.expenses.filter((x) => x.id === arg)[0];
+    if (!e || H.closed) return back();
+    if (!edit || edit.id !== e.id) { edit = editOf(e); if (edit.mode === "equal") setMode(edit, "parts"); }
+    hero("Verdeling", `${e.shop || mem(e.payer).name}, ${eu(e.cents)}`, { back: true });
+    setSheet(`<h2>Wie deden er mee?</h2>${chips(edit.shares, "edit-chip")}${splitBox(edit)}${btn("Opslaan", "save-split", "primary wide")}`);
+    splitLive(edit);
   };
   V.guide = () => {
     hero("Handleiding", "Zo werkt Costalot", { back: true });
     setSheet(`<div class="guide"><h2>De lijst</h2><ol><li>Typ wat er op de lijst moet en tik op het plusje. Meer dingen tegelijk mag ook, met een komma ertussen.</li><li>Of tik op het streepjesteken en richt de camera op een barcode.</li><li>Heb je iets gepakt? Tik op het rondje. Het gaat naar beneden, met jouw naam erbij.</li></ol><p>Iedereen ziet de lijst meteen veranderen. Tik op een product om het aantal te veranderen of er iets bij te schrijven.</p>
-<h2>Een bonnetje toevoegen</h2><ol><li>Tik onderin op Bon toevoegen en maak een foto van het bonnetje.</li><li>Kijk of het bedrag en de datum kloppen.</li><li>Tik iedereen uit die niet meedeed, en tik op Opslaan.</li></ol><p>Geen bonnetje? Kies dan Ik heb geen bonnetje en vul het bedrag zelf in.</p>
+<h2>Een bonnetje toevoegen</h2><ol><li>Tik onderin op Bon toevoegen en maak een foto van het bonnetje.</li><li>Kijk of het bedrag en de datum kloppen.</li><li>Tik iedereen uit die niet meedeed, en tik op Opslaan.</li></ol><p>Geen bonnetje? Kies dan Ik heb geen bonnetje en vul het bedrag zelf in.</p><p>Betaalt niet iedereen evenveel? Tik onder de namen op Anders verdelen. Bij Breuken geef je iemand meer of minder delen. Bij Euro's vul je in wat iemand betaalt, en delen de anderen de rest. Bij Uitgaven kan dit ook achteraf.</p>
 <h2>Uitgaven</h2><p>Hier staat wie wat heeft betaald. Tik op een regel om te kiezen wie er meebetaalt. Bij je eigen bonnetje kun je ook het bedrag aanpassen. Tik bovenin op Wie betaalt aan wie? voor de tussenstand.</p>
 <h2>De eindafrekening</h2><ol><li>De beheerder sluit aan het eind de rekening.</li><li>Wie geld krijgt, maakt per persoon een Tikkie, plakt de link in de app en stuurt hem met één tik via WhatsApp.</li><li>Wie moet betalen, krijgt een appje met de link. Tik daarna in de app op Ik heb betaald.</li></ol><p>Onder Eindafrekening zie je steeds wie er al betaald heeft.</p>
 ${S.me.is_admin ? `<h2>Voor jou als beheerder</h2><p>Bij Instellingen maak je een nieuwe vakantie en nodig je de groep uit. Iedereen krijgt een eigen link. Iemand die link kwijt? Stuur hem opnieuw bij De groep. Is een link bij de verkeerde terechtgekomen, tik dan op de naam en kies Nieuwe link maken.</p>` : ""}
@@ -301,9 +366,9 @@ ${S.me.is_admin ? `<h2>Voor jou als beheerder</h2><p>Bij Instellingen maak je ee
 
   // ---------- tonen en navigeren ----------
   const TABS = [["list", "Lijst", "list"], ["bon", "Bon toevoegen", "cam"], ["expenses", "Uitgaven", "bon"], ["bill", "Eindafrekening", "calc"], ["settings", "Instellingen", "set"]];
-  const PARENT = { totals: "expenses", editExp: "expenses", tikkies: "bill", group: "settings", holidays: "settings", new: "settings", more: "settings", holiday: "settings", guide: "settings" };
+  const PARENT = { totals: "expenses", editExp: "expenses", splitExp: "expenses", tikkies: "bill", group: "settings", holidays: "settings", new: "settings", more: "settings", holiday: "settings", guide: "settings" };
   const parent = (v) => (v === "totals" && H && H.closed ? "bill" : PARENT[v]);
-  const FORMS = { bon: 1, editExp: 1, new: 1, more: 1, holiday: 1, settings: 1, login: 1, welcome: 1, first: 1 };
+  const FORMS = { bon: 1, editExp: 1, splitExp: 1, new: 1, more: 1, holiday: 1, settings: 1, login: 1, welcome: 1, first: 1 };
   const NOHOL = { holidays: 1, new: 1, guide: 1, settings: 1, holiday: 1 };
   function actual() {
     if (!S) return "login";
@@ -461,7 +526,6 @@ ${S.me.is_admin ? `<h2>Voor jou als beheerder</h2><p>Bij Instellingen maak je ee
   function repaintChips(sel) {
     document.querySelectorAll("#sheet .chip").forEach((c) => { const on = sel.indexOf(Number(c.dataset.id)) >= 0; c.classList.toggle("out", !on); c.setAttribute("aria-pressed", on); });
   }
-  const showPer = (d) => { const p = $("#per"); if (p) p.textContent = per(toCents(d.amount), d.shares.length); };
   const A = {
     tab(el) { const t = el.dataset.to; if (t === "settings") form = null; if (t === "expenses") openExpense = null; go(t); },
     go(el) { form = null; go(el.dataset.to); },
@@ -485,24 +549,32 @@ ${S.me.is_admin ? `<h2>Voor jou als beheerder</h2><p>Bij Instellingen maak je ee
     camera() { $("#photo-camera").click(); }, library() { $("#photo-library").click(); },
     without() { draft.without = true; draft.read = ""; render(); window.scrollTo(0, 0); },
     "cancel-bon"() { draft = null; render(); window.scrollTo(0, 0); },
-    "draft-chip"(el, id) { toggleIn(draft.shares, id); repaintChips(draft.shares); showPer(draft); },
-    "edit-chip"(el, id) { toggleIn(edit.shares, id); repaintChips(edit.shares); showPer(edit); },
+    "draft-chip"(el, id) { toggleIn(draft.shares, id); repaintChips(draft.shares); paintSplit(draft); },
+    "edit-chip"(el, id) { toggleIn(edit.shares, id); repaintChips(edit.shares); paintSplit(edit); },
     async "save-bon"() {
       const d = draft, c = toCents(d.amount);
       if (!c) return toast("Vul het eindbedrag in, bijvoorbeeld 12,50");
-      if (!d.shares.length) return toast("Kies minstens één persoon die meedeed");
-      await api(`/holidays/${H.id}/expenses`, "POST", { payer: d.payer, cents: c, date: d.date, shop: d.shop, shares: d.shares, photo: d.without ? null : d.photo });
+      const sp = splitBody(d); if (!sp) return;
+      await api(`/holidays/${H.id}/expenses`, "POST", Object.assign({ payer: d.payer, cents: c, date: d.date, shop: d.shop, photo: d.without ? null : d.photo }, sp));
       if (d.preview) URL.revokeObjectURL(d.preview);
       draft = null; openExpense = null; await load(); go("expenses"); toast("Bonnetje opgeslagen");
     },
     "open-exp"(el, id) { if (H.closed) return toast("De rekening is gesloten"); openExpense = openExpense === id ? null : id; const y = window.scrollY; render(); window.scrollTo(0, y); },
     async share(el, id) { const e = find(H.expenses, openExpense), on = e.shares.indexOf(id) < 0; await api(`/expenses/${e.id}/share`, "POST", { person: id, on }); await refresh(); },
     "edit-exp"(el, id) { edit = null; go("editExp", id); },
+    "split-exp"(el, id) { edit = null; go("splitExp", id); },
+    "split-mode"(el) { const d = curSplit(); setMode(d, el.dataset.to); paintSplit(d); },
+    part(el, id) { const d = curSplit(); d.values[id] = Math.max(1, Math.min(20, (d.values[id] || 1) + Number(el.dataset.by))); paintSplit(d); },
+    async "save-split"() {
+      const sp = splitBody(edit); if (!sp) return;
+      await api("/expenses/" + edit.id + "/split", "PUT", Object.assign({ cents: edit.was }, sp));
+      edit = null; await load(); back(); toast("Verdeling opgeslagen");
+    },
     async "save-exp"() {
       const c = toCents(edit.amount);
       if (!c) return toast("Vul het bedrag in, bijvoorbeeld 12,50");
-      if (!edit.shares.length) return toast("Kies minstens één persoon die meedeed");
-      await api("/expenses/" + edit.id, "PATCH", { cents: c, date: edit.date, shop: edit.shop, shares: edit.shares });
+      const sp = splitBody(edit); if (!sp) return;
+      await api("/expenses/" + edit.id, "PATCH", Object.assign({ cents: c, date: edit.date, shop: edit.shop }, sp));
       edit = null; await load(); back(); toast("Opgeslagen");
     },
     async "del-exp"() {
@@ -585,7 +657,8 @@ ${S.me.is_admin ? `<h2>Voor jou als beheerder</h2><p>Bij Instellingen maak je ee
   document.addEventListener("input", (e) => {
     const t = e.target, d = view === "editExp" ? edit : draft;
     const f = { "f-amount": "amount", "f-date": "date", "f-shop": "shop" }[t.id];
-    if (f && d) { d[f] = t.value; if (d.touched) d.touched[f] = true; if (f === "amount") showPer(d); }
+    if (f && d) { d[f] = t.value; if (d.touched) d.touched[f] = true; if (f === "amount") paintSplit(d); }
+    const eur = t.dataset && t.dataset.euro; if (eur) { const s = curSplit(); s.values[eur] = t.value; splitLive(s); }
     if (t.id === "f-payer" && draft) draft.payer = Number(t.value);
     const g = { "h-name": "name", "h-start": "start", "h-end": "end", "h-people": "people" }[t.id];
     if (g && form) {

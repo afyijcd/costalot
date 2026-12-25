@@ -12,12 +12,36 @@ def split(cents: int, people: list[int], offset: int = 0) -> dict[int, int]:
     return out
 
 
+def by_parts(cents: int, parts: dict[int, int], offset: int = 0) -> dict[int, int]:
+    """Verdeel naar aantal delen: 2, 1 en 1 is de helft, een kwart en een kwart."""
+    people = sorted(parts)
+    total = sum(parts.values())
+    out = {p: cents * parts[p] // total for p in people}
+    # Restcenten naar wie het meest naar beneden is afgerond; bij gelijke stand om de beurt
+    order = sorted(people, key=lambda p: (-(cents * parts[p] % total), (people.index(p) - offset) % len(people)))
+    for p in order[:cents - sum(out.values())]:
+        out[p] += 1
+    return out
+
+
+def divide(e: dict) -> dict[int, int]:
+    """Wat ieder voor dit bonnetje betaalt, in centen. Telt altijd precies op tot het bedrag."""
+    mode, values = e.get("mode", "equal"), e.get("values") or {}
+    if mode == "parts":
+        return by_parts(e["cents"], {p: values[p] for p in e["shares"]}, e["id"])
+    if mode == "euro":
+        out = {p: values[p] for p in e["shares"] if values.get(p) is not None}
+        rest = [p for p in e["shares"] if p not in out]
+        return {**out, **split(e["cents"] - sum(out.values()), rest, e["id"])} if rest else out
+    return split(e["cents"], e["shares"], e["id"])
+
+
 def balances(people: list[int], expenses: list[dict]) -> dict[int, dict]:
-    """expenses: [{id, payer, cents, shares: [persoon, ...]}]"""
+    """expenses: [{id, payer, cents, shares: [persoon, ...], mode, values}]"""
     out = {p: {"paid": 0, "share": 0, "balance": 0} for p in people}
     for e in expenses:
         out[e["payer"]]["paid"] += e["cents"]
-        for p, c in split(e["cents"], e["shares"], e["id"]).items():
+        for p, c in divide(e).items():
             out[p]["share"] += c
     for b in out.values():
         b["balance"] = b["paid"] - b["share"]

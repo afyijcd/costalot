@@ -279,6 +279,74 @@ def test_expense_rights(admin):
     assert admin.delete(f"/api/holidays/{hid}/members/{n['Daan']}").status_code == 200
 
 
+# ---------- anders verdelen ----------
+def test_divide_always_adds_up():
+    import random
+    rnd = random.Random(2)
+    for i in range(500):
+        ppl, cents = list(range(rnd.randint(1, 8))), rnd.randint(1, 20000)
+        parts = {p: rnd.randint(1, 20) for p in ppl}
+        d = settle.divide({"id": i, "cents": cents, "shares": ppl, "mode": "parts", "values": parts})
+        assert sum(d.values()) == cents and all(abs(d[p] - cents * parts[p] / sum(parts.values())) < 1 for p in ppl)
+        left, vals = cents, {}
+        for p in ppl[1:]:
+            vals[p] = rnd.choice([None, rnd.randint(0, left)])
+            left -= vals[p] or 0
+        d = settle.divide({"id": i, "cents": cents, "shares": ppl, "mode": "euro", "values": vals})
+        assert sum(d.values()) == cents and all(d[p] == v for p, v in vals.items() if v is not None)
+
+
+def test_custom_split(admin):
+    hid = make(admin)
+    n = ids(admin, hid)
+    b, l, d = n["Bram"], n["Lotte"], n["Daan"]
+    bram, lotte = as_person(admin, hid, "Bram"), as_person(admin, hid, "Lotte")
+    e = spend(bram, hid, b, 4000, [b, l, d], mode="parts", values={b: 2, l: 1, d: 1})
+
+    def amounts():
+        return {int(k): v for k, v in hol(lotte)["expenses"][0]["amounts"].items()}
+    assert amounts() == {b: 2000, l: 1000, d: 1000}
+    assert hol(lotte)["balances"][str(b)]["balance"] == 2000
+    # aan- en uittikken past niet bij een eigen verdeling
+    assert lotte.post(f"/api/expenses/{e}/share", json={"person": d, "on": False}).status_code == 409
+    url = f"/api/expenses/{e}/split"
+    euro = {"cents": 4000, "shares": [b, l, d], "mode": "euro"}
+    assert lotte.put(url, json={**euro, "values": {l: 1200}}).status_code == 200  # iedereen mag dit
+    assert amounts() == {b: 1400, l: 1200, d: 1400}
+    for values in ({l: 4001}, {b: 1000, l: 1000, d: 1000}, {l: -5}):
+        assert lotte.put(url, json={**euro, "values": values}).status_code == 400
+    assert lotte.put(url, json={**euro, "mode": "parts", "values": {b: 1, l: 0, d: 1}}).status_code == 400
+    assert lotte.put(url, json={**euro, "cents": 3999}).status_code == 409  # bedrag intussen veranderd
+    assert amounts() == {b: 1400, l: 1200, d: 1400}
+    # een oud, nog open scherm wist de verdeling niet
+    old = {"cents": 5000, "date": TODAY, "shares": [b, l, d]}
+    assert bram.patch(f"/api/expenses/{e}", json=old).status_code == 409
+    assert bram.patch(f"/api/expenses/{e}", json={**old, "mode": "euro", "values": {l: 1200}}).status_code == 200
+    assert amounts() == {b: 1900, l: 1200, d: 1900}
+    assert admin.delete(f"/api/holidays/{hid}/members/{d}").status_code == 400
+    assert lotte.put(url, json={"cents": 5000, "shares": [b, l]}).status_code == 200  # terug naar gelijk
+    assert amounts() == {b: 2500, l: 2500} and hol(lotte)["expenses"][0]["mode"] == "equal"
+    admin.post(f"/api/holidays/{hid}/close")
+    assert lotte.put(url, json={"cents": 5000, "shares": [b]}).status_code == 409
+
+
+def test_old_database_gets_new_columns(tmp_path):
+    import sqlite3
+    old = db.SCHEMA.replace(",\n    mode        TEXT NOT NULL DEFAULT 'equal'", "").replace("    value       INTEGER,", "")
+    c = sqlite3.connect(tmp_path / "costalot.db")
+    c.executescript(old)
+    c.execute("INSERT INTO persons(id,name) VALUES(1,'A')")
+    c.execute("INSERT INTO holidays(id,name,start,end,created) VALUES(1,'x','','',0)")
+    c.execute("INSERT INTO expenses(id,holiday_id,payer,cents,date,created) VALUES(1,1,1,500,'2026-12-01',0)")
+    c.execute("INSERT INTO shares(expense_id,person_id) VALUES(1,1)")
+    c.commit()
+    assert "mode" not in [r[1] for r in c.execute("PRAGMA table_info(expenses)")]
+    assert "value" not in [r[1] for r in c.execute("PRAGMA table_info(shares)")]
+    c.close()
+    db.reset_for_tests(str(tmp_path))
+    assert main.expenses_of(1)[0]["amounts"] == {1: 500}
+
+
 # ---------- eindafrekening ----------
 def test_close_tikkies_pay_reopen(admin):
     hid = make(admin)

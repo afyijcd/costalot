@@ -13,6 +13,7 @@ import threading
 import time
 from collections import deque
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -353,11 +354,13 @@ def must_be_open(hol: dict):
 
 def expenses_of(hid: int) -> list[dict]:
     rows = db.q("SELECT * FROM expenses WHERE holiday_id=? ORDER BY date DESC, id DESC", (hid,))
-    shares: dict[int, list[int]] = {}
+    shares: dict[int, dict[int, int | None]] = {}
     for s in db.q("SELECT s.* FROM shares s JOIN expenses e ON e.id=s.expense_id WHERE e.holiday_id=? ORDER BY s.person_id", (hid,)):
-        shares.setdefault(s["expense_id"], []).append(s["person_id"])
+        shares.setdefault(s["expense_id"], {})[s["person_id"]] = s["value"]
     for r in rows:
-        r["shares"] = shares.get(r["id"], [])
+        r["values"] = shares.get(r["id"], {})
+        r["shares"] = list(r["values"])
+        r["amounts"] = settle.divide(r)
         r.pop("created")
     return rows
 
@@ -594,6 +597,8 @@ def delete_member(hid: int, pid: int, p: dict = Depends(admin)):
                        " AND (SELECT COUNT(*) FROM shares WHERE expense_id=e.id)=1", (hid, pid))
         if alone:
             raise HTTPException(400, f"Er is een bonnetje waar alleen {m['name']} aan meebetaalt. Pas dat eerst aan bij Uitgaven.")
+        if db.one("SELECT 1 FROM expenses e JOIN shares s ON s.expense_id=e.id WHERE e.holiday_id=? AND e.mode='euro' AND s.person_id=?", (hid, pid)):
+            raise HTTPException(400, f"{m['name']} staat op een bonnetje dat in euro's is verdeeld. Pas die verdeling eerst aan bij Uitgaven.")
         db.run("DELETE FROM shares WHERE person_id=? AND expense_id IN (SELECT id FROM expenses WHERE holiday_id=?)", (pid, hid))
         db.run("DELETE FROM members WHERE holiday_id=? AND person_id=?", (hid, pid))
         drop_loose_persons()
@@ -768,12 +773,37 @@ def valid_shares(hid: int, ids: list[int]) -> list[int]:
     return ids
 
 
-class ExpenseIn(BaseModel):
+class Split(BaseModel):
+    """Wie er meebetaalt en hoe: gelijk, in delen (breuken) of met vaste bedragen in centen."""
+    shares: list[int] = Field(max_length=100)
+    mode: Literal["equal", "parts", "euro"] = "equal"
+    values: dict[int, int | None] = Field(default={}, max_length=100)
+
+
+def save_split(hid: int, eid: int, cents: int, body: Split):
+    ids = valid_shares(hid, body.shares)
+    values = {i: body.values.get(i) if body.mode != "equal" else None for i in ids}
+    if body.mode == "parts" and not all(v is not None and 1 <= v <= 99 for v in values.values()):
+        raise HTTPException(400, "Geef iedereen die meedoet minstens één deel")
+    if body.mode == "euro":
+        fixed = [v for v in values.values() if v is not None]
+        if any(v < 0 for v in fixed):
+            raise HTTPException(400, "Een bedrag kan niet onder nul zijn")
+        if sum(fixed) > cents:
+            raise HTTPException(400, "De bedragen zijn samen meer dan het bonnetje")
+        if len(fixed) == len(ids) and sum(fixed) != cents:
+            raise HTTPException(400, "De bedragen zijn samen minder dan het bonnetje")
+    db.run("UPDATE expenses SET mode=? WHERE id=?", (body.mode, eid))
+    db.run("DELETE FROM shares WHERE expense_id=?", (eid,))
+    for i, v in values.items():
+        db.run("INSERT INTO shares(expense_id,person_id,value) VALUES(?,?,?)", (eid, i, v))
+
+
+class ExpenseIn(Split):
     payer: int
     cents: int = Field(ge=1, le=9_999_999)
     date: str = Field(max_length=10)
     shop: str = Field(default="", max_length=60)
-    shares: list[int] = Field(max_length=100)
     photo: str | None = Field(default=None, max_length=40)
 
 
@@ -781,7 +811,6 @@ class ExpenseIn(BaseModel):
 def add_expense(hid: int, body: ExpenseIn, p: dict = Depends(me)):
     with db.tx():
         must_be_open(member_of(hid, p))
-        ids = valid_shares(hid, body.shares)
         if body.payer not in member_ids(hid):
             raise HTTPException(400, "Kies wie er betaald heeft")
         if body.photo:
@@ -793,8 +822,7 @@ def add_expense(hid: int, body: ExpenseIn, p: dict = Depends(me)):
             raise HTTPException(400, "Er kunnen geen bonnetjes meer bij")
         eid = db.run("INSERT INTO expenses(holiday_id,payer,creator,shop,cents,date,photo,created) VALUES(?,?,?,?,?,?,?,?)",
                      (hid, body.payer, p["id"], body.shop.strip(), body.cents, valid_expense_date(body.date), body.photo, db.now()))
-        for i in ids:
-            db.run("INSERT INTO shares(expense_id,person_id) VALUES(?,?)", (eid, i))
+        save_split(hid, eid, body.cents, body)
     hub.bump()
     return {"id": eid}
 
@@ -814,23 +842,26 @@ def own_expense(eid: int, p: dict) -> dict:
     return e
 
 
-class ExpensePatch(BaseModel):
+def same_app_version(e: dict, body: Split):
+    """Een scherm dat nog open stond van voor deze functie, mag een eigen verdeling niet stil overschrijven."""
+    if e["mode"] != "equal" and "mode" not in body.model_fields_set:
+        raise HTTPException(409, "De app is vernieuwd. Sluit hem en open hem opnieuw.")
+
+
+class ExpensePatch(Split):
     cents: int = Field(ge=1, le=9_999_999)
     date: str = Field(max_length=10)
     shop: str = Field(default="", max_length=60)
-    shares: list[int] = Field(max_length=100)
 
 
 @app.patch("/api/expenses/{eid}")
 def patch_expense(eid: int, body: ExpensePatch, p: dict = Depends(me)):
     with db.tx():
         e = own_expense(eid, p)
-        ids = valid_shares(e["holiday_id"], body.shares)
+        same_app_version(e, body)
         db.run("UPDATE expenses SET cents=?, date=?, shop=? WHERE id=?",
                (body.cents, valid_expense_date(body.date), body.shop.strip(), eid))
-        db.run("DELETE FROM shares WHERE expense_id=?", (eid,))
-        for i in ids:
-            db.run("INSERT INTO shares(expense_id,person_id) VALUES(?,?)", (eid, i))
+        save_split(e["holiday_id"], eid, body.cents, body)
     hub.bump()
     return {"ok": True}
 
@@ -848,6 +879,22 @@ def delete_expense(eid: int, p: dict = Depends(me)):
     return {"ok": True}
 
 
+class SplitIn(Split):
+    cents: int  # het bedrag dat de gebruiker op het scherm zag
+
+
+@app.put("/api/expenses/{eid}/split")
+def put_split(eid: int, body: SplitIn, p: dict = Depends(me)):
+    """Anders verdelen. Mag iedereen, net als aan- en uittikken, tot de rekening gesloten is."""
+    with db.tx():
+        e = expense_for(eid, p)
+        if body.cents != e["cents"]:
+            raise HTTPException(409, "Het bedrag van dit bonnetje is net veranderd. Open het opnieuw.")
+        save_split(e["holiday_id"], eid, e["cents"], body)
+    hub.bump()
+    return {"ok": True}
+
+
 class ShareToggle(BaseModel):
     person: int
     on: bool
@@ -858,6 +905,8 @@ def toggle_share(eid: int, body: ShareToggle, p: dict = Depends(me)):
     """Aan- of uittikken wie meebetaalt. Mag iedereen, tot de rekening gesloten is."""
     with db.tx():
         e = expense_for(eid, p)
+        if e["mode"] != "equal":
+            raise HTTPException(409, "Dit bonnetje heeft een eigen verdeling. Tik op Verdeling aanpassen.")
         valid_shares(e["holiday_id"], [body.person])
         if body.on:
             db.run("INSERT OR IGNORE INTO shares(expense_id,person_id) VALUES(?,?)", (eid, body.person))

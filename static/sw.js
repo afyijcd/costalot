@@ -1,6 +1,6 @@
 // Bewaart de app-schil, zodat hij snel opent. Lijst, bonnetjes en foto's komen altijd live van de server.
-const CACHE = "costalot-v1";
-const SHELL = ["/", "/style.css?v=1", "/app.js?v=1", "/vendor/zxing.min.js", "/manifest.webmanifest", "/icons/icon-192.png"];
+const CACHE = "costalot-v2";
+const SHELL = ["/", "/style.css?v=2", "/app.js?v=2", "/vendor/zxing.min.js", "/manifest.webmanifest", "/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
